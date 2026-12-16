@@ -2,6 +2,8 @@
 
 Kite 的**番茄钟 / 专注计时器**扩展，原生 Rust + GPUI 实现，无 WebView。
 
+![番茄钟截图](docs/screenshot.png)
+
 ## 扩展功能（关键字 `timer`）
 
 输入 `timer`（或 `pomo`、`focus`、`番茄`、`番茄钟`、`计时器`、`专注`、`计时`、`jsq`、`fq`、`dd`）回车进入：
