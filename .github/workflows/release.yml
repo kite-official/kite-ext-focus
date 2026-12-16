@@ -1,0 +1,22 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: kite-official/kite-build-actions/.github/workflows/build-extension.yml@main
+    with:
+      # Kite release providing the matching SDK, gpui and Cargo profile.
+      # Bump this when you upgrade to a newer Kite release.
+      kite_ref: v0.3.1
+      extension_path: "."
+      run_tests: true
+      publish_release: ${{ startsWith(github.ref, 'refs/tags/v') }}
