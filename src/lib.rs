@@ -641,7 +641,7 @@ export_extension! {
     extension: FocusExtension,
     id: "kite.focus",
     name: "番茄钟",
-    version: "0.1.0",
+    version: "0.1.1",
     author: "Kite",
     description: "专注计时器：25 分钟专注 + 5 分钟短休息，自定义 GPUI 环形进度界面",
     icon: "icons/timer.svg",

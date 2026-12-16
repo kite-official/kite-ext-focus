@@ -16,7 +16,7 @@ jobs:
     with:
       # Kite release providing the matching SDK, gpui and Cargo profile.
       # Bump this when you upgrade to a newer Kite release.
-      kite_ref: v0.3.1
+      kite_ref: v0.3.2
       extension_path: "."
       run_tests: true
       publish_release: ${{ startsWith(github.ref, 'refs/tags/v') }}
