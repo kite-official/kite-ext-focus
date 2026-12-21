@@ -14,8 +14,8 @@ use std::f32::consts::{PI, TAU};
 use std::time::{Duration, Instant};
 
 use cpui::{
-    Color, Font, FontWeight, IconName, LineCap, LineJoin, Path, Rect, StrokeStyle, Style, Theme,
-    Ui,
+    Color, CursorIcon, Font, FontWeight, Gradient, LineCap, LineJoin, Path, Rect, StrokeStyle,
+    Style, Theme, Ui,
 };
 use kite_sdk::{HostApi, Plugin, PluginCtx, export_plugin};
 
@@ -24,11 +24,49 @@ const TICK: Duration = Duration::from_millis(100);
 /// 「已复制」提示在按钮上保留的时长。
 const COPY_NOTICE: Duration = Duration::from_millis(1600);
 
+// 以下尺寸与配色照旧版 GPUI 扩展的绘制参数还原：
+// 206×206 画布、半径 88、11px 轨道、外圈半径 +30 的 1.5px 微光细环。
 /// 圆环画布边长（逻辑像素）。
-const RING_SIZE: f32 = 264.0;
+const RING_SIZE: f32 = 206.0;
 /// 圆环半径与线宽。
-const RING_RADIUS: f32 = 100.0;
-const RING_STROKE: f32 = 13.0;
+const RING_RADIUS: f32 = 88.0;
+const RING_STROKE: f32 = 11.0;
+
+/// 旧版 `theme::white(alpha)`：深色主题叠白、浅色主题叠墨，保底可读。
+fn overlay(theme: &Theme, alpha: u8) -> Color {
+    if theme.is_dark() {
+        Color::hex(0xFFFFFF).alpha(alpha as f32 / 255.0)
+    } else {
+        Color::hex(0x1B2440).alpha((alpha as f32 / 255.0) * 0.9)
+    }
+}
+
+/// 旧版 `text_primary()`：深色主题沿用旧 Kite 的 #F2F5FB，浅色主题用主题前景色。
+fn text_primary(theme: &Theme) -> Color {
+    if theme.is_dark() {
+        Color::hex(0xF2F5FB)
+    } else {
+        theme.foreground
+    }
+}
+
+/// 旧版 `text_muted()`：深色主题沿用旧 Kite 的 #8D96AD，浅色主题用主题次级文字色。
+fn text_muted(theme: &Theme) -> Color {
+    if theme.is_dark() {
+        Color::hex(0x8D96AD)
+    } else {
+        theme.muted_foreground
+    }
+}
+
+/// 旧版 `text_dim()`：比次级文字更暗的说明文字。
+fn dim(theme: &Theme) -> Color {
+    if theme.is_dark() {
+        Color::hex(0x5F6880)
+    } else {
+        Color::hex(0x8A93AA)
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Timer model
@@ -88,6 +126,16 @@ impl Phase {
             Phase::ShortBreak => theme.success,
             Phase::LongBreak => theme.warning,
         }
+    }
+
+    /// 旧版主按钮渐变终点 / 进度弧端点色（专注蓝→紫、短休息绿→青、长休息黄→珊瑚）。
+    /// 这两个颜色不随主题变化，保证主按钮始终是旧版那种浅色渐变 + 深色粗体字。
+    fn accent_second(self) -> Color {
+        Color::hex(match self {
+            Phase::Focus => 0xA78BFA,
+            Phase::ShortBreak => 0x22D3EE,
+            Phase::LongBreak => 0xFB7185,
+        })
     }
 }
 
@@ -254,18 +302,18 @@ impl FocusPlugin {
 // Ring drawing
 // ---------------------------------------------------------------------------
 
-/// 在圆环画布上画出：外圈细环、背景轨道、剩余时间进度弧（圆头 + 高亮端点）、
-/// 居中 MM:SS 倒计时与状态文案。
+/// 在圆环画布上画出旧版 GPUI 的环形进度：极淡的外圈微光、深色背景轨道、
+/// 从 12 点方向顺时针的剩余时间进度弧（圆头端点）、居中 MM:SS 倒计时与状态文案。
 fn paint_ring(p: &mut cpui::Painter<'_>, ring: RingView<'_>, theme: &Theme) {
     let (w, h) = p.size();
     let (cx, cy) = (w / 2.0, h / 2.0);
     let accent = ring.accent;
 
-    // 外圈细环：比背景轨道略大，作为装饰性的 halo。
-    p.circle((cx, cy), RING_RADIUS + 22.0, 1.0, theme.border.alpha(0.8));
+    // 外圈微光细环：旧版 radius + 30、线宽 1.5、white(0x08)。
+    p.circle((cx, cy), RING_RADIUS + 30.0, 1.5, overlay(theme, 0x08));
 
-    // 背景轨道：一个完整圆环。
-    p.circle((cx, cy), RING_RADIUS, RING_STROKE, theme.muted);
+    // 背景轨道：旧版 white(0x10) 的完整细环（浅色主题自动换成墨色低透明度）。
+    p.circle((cx, cy), RING_RADIUS, RING_STROKE, overlay(theme, 0x10));
 
     // 剩余时间进度弧：从 12 点方向顺时针扫过 fraction 圈。
     let fraction = ring.fraction.clamp(0.0, 1.0);
@@ -274,43 +322,43 @@ fn paint_ring(p: &mut cpui::Painter<'_>, ring: RingView<'_>, theme: &Theme) {
         let sweep = TAU * fraction;
         let mut path = Path::new();
         path.arc((cx, cy), RING_RADIUS, start, start + sweep);
+        // 旧版用平头起笔、只在末端叠一个 11px 的圆点；这里同样只画末端圆头。
         let style = StrokeStyle::new(RING_STROKE)
-            .cap(LineCap::Round)
+            .cap(LineCap::Butt)
             .join(LineJoin::Round);
         p.stroke_path(&path, style, accent);
 
-        // 弧线末端的高亮圆点（旧版 GPUI 的自绘端点）。
+        // 弧线末端的高亮圆点（旧版 accent_second：专注紫、短休息青、长休息珊瑚）。
         let end = start + sweep;
         let (ex, ey) = (
             cx + RING_RADIUS * end.cos(),
             cy + RING_RADIUS * end.sin(),
         );
         let r = RING_STROKE / 2.0;
-        p.rounded(Rect::new(ex - r, ey - r, RING_STROKE, RING_STROKE), r, ring.end);
-
-        // 进度弧起点的小圆点，让 12 点方向也有一个明确的起点。
-        let (sx, sy) = (cx, cy - RING_RADIUS);
-        p.rounded(Rect::new(sx - r, sy - r, RING_STROKE, RING_STROKE), r, ring.end);
+        p.rounded(
+            Rect::new(ex - r, ey - r, RING_STROKE, RING_STROKE),
+            r,
+            ring.end,
+        );
     }
 
-    // 居中倒计时 MM:SS。
-    let time_font = Font::ui(52.0)
-        .weight(FontWeight::SEMIBOLD)
-        .tabular_nums();
+    // 居中倒计时 MM:SS：旧版 Segoe UI 50px semibold（不启用等宽数字，保持原字形）。
+    // 旧版把 50px 时间 + 12px 状态叠在画布中央；按实测字形位置换算为画布坐标。
+    let time_font = Font::ui(50.0).weight(FontWeight::SEMIBOLD);
     let time_width = p.measure(time_font, ring.time);
     p.text(
         time_font,
-        ((w - time_width) / 2.0, cy - 45.0),
+        ((w - time_width) / 2.0, cy - 41.0),
         ring.time,
-        theme.foreground,
+        text_primary(theme),
     );
 
-    // 状态文案：计时中 / 已暂停 / 已完成 / 阶段名。
-    let state_font = Font::ui(13.0).weight(FontWeight::MEDIUM);
+    // 状态文案：计时中 / 已暂停 / 已完成 / 阶段名（旧版 12px medium，紧贴时间下方）。
+    let state_font = Font::ui(12.0).weight(FontWeight::MEDIUM);
     let state_width = p.measure(state_font, ring.state);
     p.text(
         state_font,
-        ((w - state_width) / 2.0, cy + 24.0),
+        ((w - state_width) / 2.0, cy + 34.0),
         ring.state,
         ring.state_color,
     );
@@ -336,7 +384,7 @@ impl Plugin for FocusPlugin {
     const NAME: &'static str = "番茄钟";
     const KEYWORD: &'static str = "timer";
     const DESCRIPTION: &'static str = "专注计时器：25 分钟专注 + 5 分钟短休息，环形进度与完成提示";
-    const VERSION: &'static str = "0.2.0";
+    const VERSION: &'static str = "0.2.1";
 
     fn new(_host: &HostApi) -> Self {
         Self::fresh()
@@ -361,28 +409,28 @@ impl Plugin for FocusPlugin {
         let theme = ui.theme();
         let mode = self.phase;
         let accent = mode.accent(&theme);
-        // 弧线端点色：与主题前景色混合，深色主题更亮、浅色主题更深。
-        let accent_end = accent.mix(theme.foreground, 0.38);
+        // 旧版进度弧端点 / 主按钮渐变终点色（专注紫、短休息青、长休息珊瑚）。
+        let accent_second = mode.accent_second();
         let secs = self.remaining_secs();
         let time_text = format!("{:02}:{:02}", secs / 60, secs % 60);
         let state_label = self.state_label();
-        let state_color = if self.running || self.finished {
+        // 旧版：只有计时中的状态字用阶段色；完成时由下方状态文案变为阶段色。
+        let state_color = if self.running {
             accent
         } else {
-            theme.muted_foreground
+            text_muted(&theme)
         };
         let status_text = self.status_text();
         let status_color = if self.finished {
             accent
         } else {
-            theme.muted_foreground
+            text_muted(&theme)
         };
         let fraction = self.progress();
         let rounds = self.rounds;
         let running = self.running;
         let finished = self.finished;
         let copied = self.copied_at.is_some();
-        let is_focus = mode == Phase::Focus;
 
         let mut preset_click: Option<Phase> = None;
         let mut primary_click = false;
@@ -390,11 +438,15 @@ impl Plugin for FocusPlugin {
         let mut skip_click = false;
         let mut copy_click = false;
 
+        // 旧版 GPUI 布局：整页纵向三段（顶部阶段胶囊行 / 居中的圆环组 / 底部操作组），
+        // `justify_between` 把它们分别贴在顶部与底部，圆环组在剩余空间里居中。
         ui.column()
             .w_fill()
             .h_fill()
+            .items_center()
             .justify_between()
-            .gap(10)
+            // 旧版根容器 py(4)：给底部「复制进度」留出与面板底边的呼吸空间。
+            .pb(4)
             .children(|ui| {
                 // ---- Header: phase presets + completed rounds -------------
                 ui.row()
@@ -402,16 +454,71 @@ impl Plugin for FocusPlugin {
                     .items_center()
                     .justify_between()
                     .children(|ui| {
+                        // 阶段胶囊：30px 高 / 14px 横向内边距 / 全圆角；选中为阶段色
+                        // tint 底 + 阶段色 0x55 描边 + 阶段色文字，未选中为白色低透明底与细描边。
                         ui.row().items_center().gap(6).children(|ui| {
                             for phase in Phase::ALL {
                                 let active = phase == mode;
-                                let label = format!("{} {}′", phase.label(), phase.minutes());
-                                let clicked = if active {
-                                    ui.button(label).primary().small().clicked()
-                                } else {
-                                    ui.button(label).ghost().small().clicked()
-                                };
-                                if clicked && !active {
+                                let phase_accent = phase.accent(&theme);
+                                let (_, resp) = ui
+                                    .container(
+                                        Style::row()
+                                            .h(30)
+                                            .px(14)
+                                            .items_center()
+                                            .gap(6)
+                                            .rounded(999.0)
+                                            .bg(if active {
+                                                phase_accent.alpha(0x28 as f32 / 255.0)
+                                            } else {
+                                                overlay(&theme, 0x0A)
+                                            })
+                                            .border(
+                                                1,
+                                                if active {
+                                                    phase_accent.alpha(0x55 as f32 / 255.0)
+                                                } else {
+                                                    overlay(&theme, 0x0A)
+                                                },
+                                            ),
+                                    )
+                                    .hover(move |s| {
+                                        if active {
+                                            s
+                                        } else {
+                                            s.bg(overlay(&theme, 0x14))
+                                        }
+                                    })
+                                    .children_with_response(|ui| {
+                                        ui.text(phase.label())
+                                            .text_size(12.5)
+                                            .font_weight(if active {
+                                                FontWeight::SEMIBOLD
+                                            } else {
+                                                FontWeight::MEDIUM
+                                            })
+                                            .text_color(if active {
+                                                phase_accent
+                                            } else {
+                                                text_muted(&theme)
+                                            });
+                                        ui.text(format!("{}′", phase.minutes()))
+                                            .text_size(11.0)
+                                            .font_weight(if active {
+                                                FontWeight::MEDIUM
+                                            } else {
+                                                FontWeight::NORMAL
+                                            })
+                                            .text_color(if active {
+                                                phase_accent.alpha(0xCC as f32 / 255.0)
+                                            } else {
+                                                dim(&theme)
+                                            });
+                                    });
+                                if resp.hovered() {
+                                    ui.set_cursor(CursorIcon::Pointer);
+                                }
+                                if resp.clicked() && !active {
                                     preset_click = Some(phase);
                                 }
                             }
@@ -419,21 +526,24 @@ impl Plugin for FocusPlugin {
                         ui.row().items_center().gap(8).children(|ui| {
                             ui.text("本次已完成")
                                 .text_size(11.5)
-                                .text_color(theme.muted_foreground);
+                                .text_color(dim(&theme));
+                            // 22px 高 / 9px 横向内边距的深色小胶囊：「0」半粗主色 +「轮」暗色常规。
                             ui.container(
                                 Style::row()
-                                    .h(24)
-                                    .px(10)
+                                    .h(22)
+                                    .px(9)
                                     .items_center()
-                                    .rounded(12)
-                                    .bg(theme.muted)
-                                    .border(1, theme.border),
+                                    .gap(4)
+                                    .rounded(999.0)
+                                    .bg(overlay(&theme, 0x0C))
+                                    .border(1, overlay(&theme, 0x12)),
                             )
                             .children(|ui| {
-                                ui.text(format!("{rounds} 轮"))
+                                ui.text(rounds.to_string())
                                     .text_size(12.0)
                                     .font_semibold()
-                                    .text_color(theme.foreground);
+                                    .text_color(text_primary(&theme));
+                                ui.text("轮").text_size(12.0).text_color(dim(&theme));
                             });
                         });
                     });
@@ -442,12 +552,12 @@ impl Plugin for FocusPlugin {
                 ui.column()
                     .w_fill()
                     .items_center()
-                    .gap(8)
+                    .gap(10)
                     .children(|ui| {
                         let ring = RingView {
                             fraction,
                             accent,
-                            end: accent_end,
+                            end: accent_second,
                             state_color,
                             time: &time_text,
                             state: state_label,
@@ -459,15 +569,15 @@ impl Plugin for FocusPlugin {
                             .text_size(13.0)
                             .font_medium()
                             .text_color(status_color);
-                        // 本轮 4 个专注的进度点。
-                        ui.canvas(42, 8).paint(|p| {
+                        // 本轮 4 个专注的进度点：旧版 5px 圆点、间距 6px（总宽 38）。
+                        ui.canvas(38, 6).paint(|p| {
                             let filled = (rounds % 4) as usize;
                             for index in 0..4 {
                                 let active = index < filled || (rounds > 0 && filled == 0);
-                                let color = if active { accent } else { theme.border };
+                                let color = if active { accent } else { overlay(&theme, 0x18) };
                                 p.rounded(
-                                    Rect::new(index as f32 * 12.0, 1.0, 6.0, 6.0),
-                                    3.0,
+                                    Rect::new(index as f32 * 11.0, 0.5, 5.0, 5.0),
+                                    2.5,
                                     color,
                                 );
                             }
@@ -478,70 +588,127 @@ impl Plugin for FocusPlugin {
                 ui.column()
                     .w_fill()
                     .items_center()
-                    .gap(8)
+                    .gap(12)
                     .children(|ui| {
                         ui.row().items_center().gap(10).children(|ui| {
-                            if ui
-                                .button("重置")
-                                .outline()
-                                .large()
-                                .icon(IconName::RotateCcw)
-                                .tooltip("把当前阶段恢复到满时长并暂停")
-                                .clicked()
-                            {
+                            // 重置：40px 高 / 18px 横向内边距的描边胶囊，13px medium 次级文字，无图标。
+                            let (_, resp) = ui
+                                .container(
+                                    Style::row()
+                                        .h(40)
+                                        .px(18)
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded(999.0)
+                                        .bg(overlay(&theme, 0x0C))
+                                        .border(1, overlay(&theme, 0x14)),
+                                )
+                                .hover(move |s| s.bg(overlay(&theme, 0x18)))
+                                .active(|s| s.opacity(0.85))
+                                .children_with_response(|ui| {
+                                    ui.text("重置")
+                                        .text_size(13.0)
+                                        .font_medium()
+                                        .text_color(text_muted(&theme));
+                                });
+                            ui.tooltip(&resp, "把当前阶段恢复到满时长并暂停");
+                            if resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if resp.clicked() {
                                 reset_click = true;
                             }
 
-                            let (primary_label, primary_icon) = if finished {
-                                ("再来一轮", IconName::RotateCcw)
+                            // 主按钮：旧版 150×42 全圆角，阶段色 → 终点色 120° 渐变，
+                            // 14px 粗体深色字，无图标（长休息用暖黑墨色）。
+                            let primary_label = if finished {
+                                "再来一轮"
                             } else if running {
-                                ("暂停", IconName::Pause)
-                            } else if is_focus {
-                                ("开始专注", IconName::Play)
+                                "暂停"
                             } else {
-                                ("开始休息", IconName::Play)
+                                "开始专注"
                             };
-                            if ui
-                                .button(primary_label)
-                                .primary()
-                                .large()
-                                .w(160)
-                                .icon(primary_icon)
-                                .clicked()
-                            {
+                            let primary_ink = Color::hex(if mode == Phase::LongBreak {
+                                0x1F1600
+                            } else {
+                                0x0B1020
+                            });
+                            let primary_gradient =
+                                Gradient::linear(120.0, accent, accent_second);
+                            let (_, resp) = ui
+                                .container(
+                                    Style::row()
+                                        .h(42)
+                                        .w(150)
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded(999.0)
+                                        .bg_gradient(primary_gradient),
+                                )
+                                .hover(|s| s.opacity(0.92))
+                                .active(|s| s.opacity(0.82))
+                                .children_with_response(|ui| {
+                                    ui.text(primary_label)
+                                        .text_size(14.0)
+                                        .font_bold()
+                                        .text_color(primary_ink);
+                                });
+                            if resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if resp.clicked() {
                                 primary_click = true;
                             }
 
-                            if ui
-                                .button("下一阶段")
-                                .outline()
-                                .large()
-                                .icon_end(IconName::SkipForward)
-                                .tooltip("结束当前阶段并切换到下一阶段")
-                                .clicked()
-                            {
+                            // 下一阶段：与「重置」同款描边胶囊，无图标。
+                            let (_, resp) = ui
+                                .container(
+                                    Style::row()
+                                        .h(40)
+                                        .px(18)
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded(999.0)
+                                        .bg(overlay(&theme, 0x0C))
+                                        .border(1, overlay(&theme, 0x14)),
+                                )
+                                .hover(move |s| s.bg(overlay(&theme, 0x18)))
+                                .active(|s| s.opacity(0.85))
+                                .children_with_response(|ui| {
+                                    ui.text("下一阶段")
+                                        .text_size(13.0)
+                                        .font_medium()
+                                        .text_color(text_muted(&theme));
+                                });
+                            ui.tooltip(&resp, "结束当前阶段并切换到下一阶段");
+                            if resp.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if resp.clicked() {
                                 skip_click = true;
                             }
                         });
 
+                        // 复制进度：旧版 11.5px medium 的无图标文字链接（默认暗色，复制后阶段色）。
                         let copy_label = if copied {
                             "已复制到剪贴板"
                         } else {
                             "复制进度"
                         };
-                        let copy_icon = if copied {
-                            IconName::Check
-                        } else {
-                            IconName::Copy
-                        };
-                        if ui
-                            .button(copy_label)
-                            .link()
-                            .small()
-                            .icon(copy_icon)
-                            .tooltip("复制当前阶段、剩余时间与已完成轮数")
-                            .clicked()
-                        {
+                        let (_, resp) = ui
+                            .container(Style::row().items_center().gap(5).rounded(6))
+                            .hover(move |s| s.bg(overlay(&theme, 0x08)))
+                            .children_with_response(|ui| {
+                                ui.text(copy_label)
+                                    .text_size(11.5)
+                                    .font_medium()
+                                    .text_color(if copied { accent } else { dim(&theme) });
+                            });
+                        ui.tooltip(&resp, "复制当前阶段、剩余时间与已完成轮数");
+                        if resp.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if resp.clicked() {
                             copy_click = true;
                         }
                     });
