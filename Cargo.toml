@@ -1,6 +1,6 @@
 [package]
 name = "kite-ext-focus"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -9,8 +9,14 @@ description = "Kite 的番茄钟扩展：专注 / 短休息 / 长休息，环形
 [lib]
 crate-type = ["cdylib"]
 
-# When this repository is built by kite-build-actions it is copied into
-# `extensions/<name>` of a kite checkout, so this path resolves to kite's SDK.
-# See README.md for local development instructions.
+# 独立 crate：与兄弟目录的 kite 仓库（../kite/crates/kite-sdk）一起构建，
+# 不并入 Kite 启动器 workspace。见 README.md。
+[workspace]
+
 [dependencies]
-kite-sdk = { path = "../../crates/kite-sdk" }
+kite-sdk = { path = "../kite/crates/kite-sdk" }
+cpui = "=0.4.2"
+
+[profile.release]
+opt-level = "s"
+strip = true
