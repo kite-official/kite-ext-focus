@@ -384,8 +384,12 @@ impl Plugin for FocusPlugin {
     const NAME: &'static str = "番茄钟";
     const KEYWORD: &'static str = "timer";
     const DESCRIPTION: &'static str = "专注计时器：25 分钟专注 + 5 分钟短休息，环形进度与完成提示";
-    const VERSION: &'static str = "0.2.1";
+    const VERSION: &'static str = "0.2.2";
 
+    const AUTHOR: &'static str = "Kite";
+    const ICON: &'static str = "Timer";
+    const ACCENT: u32 = 0x7C9CFF;
+    const HOMEPAGE: &'static str = "https://github.com/kite-official/kite-ext-focus";
     fn new(_host: &HostApi) -> Self {
         Self::fresh()
     }

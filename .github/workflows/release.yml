@@ -23,7 +23,7 @@ jobs:
         with:
           path: extension
 
-      - name: Checkout Kite (SDK 0.2 / CPUI 0.4.2)
+      - name: Checkout Kite (SDK 0.3 / CPUI 0.4.2)
         uses: actions/checkout@v4
         with:
           # Provides crates/kite-sdk. Cargo.toml expects it as the sibling

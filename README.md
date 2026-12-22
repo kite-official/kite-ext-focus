@@ -1,6 +1,6 @@
 # kite-ext-focus
 
-Kite 的**番茄钟 / 专注计时器**扩展：Rust + CPUI 纯 CPU 立即模式渲染（kite-sdk 0.2 / 插件 ABI v1），无 WebView、无 GPU。当前版本 **0.2.1**，面向 Kite v0.4.0。
+Kite 的**番茄钟 / 专注计时器**扩展：Rust + CPUI 纯 CPU 立即模式渲染（kite-sdk 0.3 / 插件 ABI v1），无 WebView、无 GPU。当前版本 **0.2.2**，面向 Kite v0.4.0。
 
 ![番茄钟截图](docs/screenshot.png)
 
@@ -27,18 +27,18 @@ Kite 的**番茄钟 / 专注计时器**扩展：Rust + CPUI 纯 CPU 立即模式
 ## 兼容性与安装
 
 - **宿主**：Kite **v0.4.0** 及以上（Windows x64 MSVC）；
-- **依赖与 ABI**：`kite-sdk` 0.2（Kite 插件 ABI v1：`Plugin` trait + `export_plugin!`，DLL 导出 `kite_plugin_*` 六个符号并校验 CPUI `0.4.2`）、`cpui = "=0.4.2"`（必须与宿主精确一致）；
-- **当前版本**：**0.2.1**。旧版 GPUI 协议（`kite_extension_entry_v1`）的 DLL 无法在 Kite v0.4.0 中运行，需要用本仓库重新构建的 DLL 替换。
+- **依赖与 ABI**：`kite-sdk` 0.3（Kite 插件 ABI v1：`Plugin` trait + `export_plugin!`，DLL 导出 `kite_plugin_*` 六个必选符号 + 可选 `kite_plugin_metadata` 元数据导出并校验 CPUI `0.4.2`）、`cpui = "=0.4.2"`（必须与宿主精确一致）；
+- **当前版本**：**0.2.2**。旧版 GPUI 协议（`kite_extension_entry_v1`）的 DLL 无法在 Kite v0.4.0 中运行，需要用本仓库重新构建的 DLL 替换。
 
-Kite 启动器**不内置任何扩展**，推荐在 Kite 的 **设置 → 扩展商店** 搜索 `kite-ext-focus`（或「番茄钟」）后点击「安装」，扩展会被安装到 `%APPDATA%\Kite\extensions`。商店安装的是本仓库最新的 Release，请确认版本为 **0.2.1** 或更新（`v0.1.x` 是旧版 GPUI 包，不能加载）。
+Kite 启动器**不内置任何扩展**，推荐在 Kite 的 **设置 → 扩展商店** 搜索 `kite-ext-focus`（或「番茄钟」）后点击「安装」，扩展会被安装到 `%APPDATA%\Kite\extensions`。商店安装的是本仓库最新的 Release，请确认版本为 **0.2.2** 或更新（`v0.1.x` 是旧版 GPUI 包，不能加载）。
 
-也可以从本仓库的 [Releases](https://github.com/kite-official/kite-ext-focus/releases) 下载 **v0.2.1**（或更新的 0.2.x）的
+也可以从本仓库的 [Releases](https://github.com/kite-official/kite-ext-focus/releases) 下载 **v0.2.2**（或更新的 0.2.x）的
 `kite-ext-focus-windows-x64.zip`，解压得到 `kite_ext_focus.dll`，放到 `%APPDATA%\Kite\extensions`（或 `kite.exe` 同级的 `extensions\` 目录）；
 或者设置环境变量 `KITE_PLUGIN_DIR` 指向 DLL 所在目录（设置后宿主只扫描该目录，适合本地开发与自动化测试）。
 
 ## 本地开发
 
-扩展是独立的 Cargo crate，通过相对路径依赖**兄弟目录**中的 Kite SDK（`kite-sdk` 0.2，`cpui = "=0.4.2"` 精确版本）。目录布局：
+扩展是独立的 Cargo crate，通过相对路径依赖**兄弟目录**中的 Kite SDK（`kite-sdk` 0.3，`cpui = "=0.4.2"` 精确版本）。目录布局：
 
 ```text
 kite-official/
@@ -73,7 +73,7 @@ $env:KITE_PLUGIN_DIR = "$w\plugins"
 
 ## CI 与发布
 
-`.github/workflows/release.yml` 是自包含工作流：检出本仓库到 `extension/`，检出 `kite-official/kite`（`ref: main`，提供 `crates/kite-sdk` 0.2 / CPUI 0.4.2）到兄弟目录 `kite/`，用固定工具链 `1.100.0-x86_64-pc-windows-msvc` 运行 `cargo test --target-dir target` / `cargo build --release --target-dir target`，把 `kite_ext_focus.dll` 打包为 `kite-ext-focus-windows-x64.zip` 并上传 artifact。
+`.github/workflows/release.yml` 是自包含工作流：检出本仓库到 `extension/`，检出 `kite-official/kite`（`ref: main`，提供 `crates/kite-sdk` 0.3 / CPUI 0.4.2）到兄弟目录 `kite/`，用固定工具链 `1.100.0-x86_64-pc-windows-msvc` 运行 `cargo test --target-dir target` / `cargo build --release --target-dir target`，把 `kite_ext_focus.dll` 打包为 `kite-ext-focus-windows-x64.zip` 并上传 artifact。
 
 - 推送 `main`、PR 或手动 `workflow_dispatch` 会运行测试 / 构建并上传 zip artifact；
 - 推送 `v*` 标签时额外创建 / 更新 GitHub Release 并附带该 zip；
